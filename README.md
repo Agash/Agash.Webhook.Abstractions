@@ -1,58 +1,75 @@
-# Agash.Webhook.Abstractions
+# Agash.Webhook
 
-Transport-neutral webhook contracts for modern .NET applications and libraries.
+What webhook receivers have in common, for .NET provider libraries and the apps that use them.
 
-This package keeps the core webhook handling surface intentionally small:
+| Package | Holds |
+| --- | --- |
+| `Agash.Webhook.Abstractions` | Request, response, result, handler and signature checks. No web framework. |
+| `Agash.Webhook.AspNetCore` | Maps a handler to an ASP.NET Core endpoint. |
 
-- request and response value types
-- a normalized handler contract
-- a result model for accepted, rejected, and ignored webhook processing
+Both run on .NET 11 and .NET 10 and are ready for Native AOT.
 
-It is meant to be reused by platform-specific webhook libraries without forcing an ASP.NET Core dependency or a product-specific architecture.
+## Write a handler
 
-## Package
-
-```bash
-dotnet add package Agash.Webhook.Abstractions
-```
-
-## What it provides
-
-- `WebhookRequest` for normalized inbound webhook payloads
-- `WebhookResponse` for transport-neutral HTTP-style responses
-- `WebhookHandleResult` for explicit handler outcomes
-- `IWebhookHandler` for library or host integrations
-
-## Minimal example
+Derive from `WebhookHandler<TEvent, TOptions>`. The base refuses requests that cannot be a delivery (another method
+than POST, another content type), so the handler starts at the signature:
 
 ```csharp
+using System.Security.Cryptography;
+using System.Text.Json;
 using Agash.Webhook.Abstractions;
 
-public sealed class SampleWebhookHandler : IWebhookHandler
+public sealed class ShopWebhookHandler : WebhookHandler<ShopEvent, ShopWebhookOptions>
 {
-    public ValueTask<WebhookHandleResult> HandleAsync(WebhookRequest request, CancellationToken cancellationToken = default)
+    protected override Task<WebhookHandleResult<ShopEvent>> HandleDeliveryAsync(
+        WebhookRequest request, ShopWebhookOptions options, CancellationToken cancellationToken)
     {
-        if (request.Body.Length == 0)
+        string? signature = request.GetFirstHeaderValue("X-Shop-Signature");
+        if (!WebhookSignature.IsBase64Hmac(HashAlgorithmName.SHA256, options.Secret, signature, request.Body))
         {
-            return ValueTask.FromResult(
-                WebhookHandleResult.Rejected(
-                    WebhookResponse.BadRequest("Request body is required.")));
+            return Task.FromResult(WebhookHandleResult.Rejected<ShopEvent>(401, "The signature is wrong."));
         }
 
-        return ValueTask.FromResult(WebhookHandleResult.Accepted());
+        ShopEvent? shopEvent = JsonSerializer.Deserialize(request.Body.Span, ShopJson.Default.ShopEvent);
+        return Task.FromResult(
+            shopEvent is null
+                ? WebhookHandleResult.Unread<ShopEvent>("The body is empty.")
+                : WebhookHandleResult.Accepted(shopEvent));
     }
 }
 ```
 
-## Design goals
+- `Accepted` holds an event, `Unread` is a genuine delivery without one, `Rejected` did not prove to be genuine.
+- `FailureReason` is for your log. It is never sent to the caller.
+- `WebhookSignature` checks HMACs in Base64 or hexadecimal and plain tokens, always in constant time.
+- Header names are found in any case.
 
-- no web framework dependency
-- explicit request and response modeling
-- easy to compose into ASP.NET Core, worker services, desktop apps, or test hosts
-- suitable as a base abstraction for higher-level webhook client libraries
+## Receive in ASP.NET Core
+
+```csharp
+builder.Services.AddSingleton<IWebhookHandler<ShopEvent, ShopWebhookOptions>, ShopWebhookHandler>();
+
+app.MapWebhook<ShopEvent, ShopWebhookOptions>(
+    "/webhooks/shop",
+    new ShopWebhookOptions { Secret = secret },
+    (shopEvent, context, ct) => queue.WriteAsync(shopEvent, ct).AsTask());
+```
+
+When one address serves several accounts, resolve the options for each request:
+
+```csharp
+app.MapWebhook("/webhooks/shop/{shop}", new WebhookEndpointOptions<ShopEvent, ShopWebhookOptions>
+{
+    ResolveOptionsAsync = (context, ct) => shops.FindAsync(context.GetRouteValue("shop"), ct),
+    OnEventAsync = (shopEvent, context, ct) => queue.WriteAsync(shopEvent, ct).AsTask(),
+    OnResultAsync = (result, context, ct) => log.WriteAsync(result.FailureReason, ct),
+});
+```
+
+Another host reads its own request into a `WebhookRequest`, calls `HandleAsync` and writes `result.Response`.
 
 ## Development
 
 ```bash
-dotnet test Agash.Webhook.Abstractions.slnx
+dotnet test --solution Agash.Webhook.Abstractions.slnx
 ```
