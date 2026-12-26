@@ -1,8 +1,10 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/Agash.Webhook.Abstractions/Agash.Webhook.Abstractions.csproj" />
+    <Project Path="src/Agash.Webhook.AspNetCore/Agash.Webhook.AspNetCore.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Agash.Webhook.Abstractions.Tests/Agash.Webhook.Abstractions.Tests.csproj" />
+    <Project Path="tests/Agash.Webhook.AspNetCore.Tests/Agash.Webhook.AspNetCore.Tests.csproj" />
   </Folder>
 </Solution>

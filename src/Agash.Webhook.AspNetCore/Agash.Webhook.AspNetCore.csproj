@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <IsAotCompatible>true</IsAotCompatible>
+    <PackageId>Agash.Webhook.AspNetCore</PackageId>
+    <Title>Agash.Webhook.AspNetCore</Title>
+    <Description>Maps the webhook handlers of Agash.Webhook.Abstractions to ASP.NET Core minimal API endpoints.</Description>
+    <PackageTags>webhook aspnetcore minimal-api</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="../../README.md" Pack="true" PackagePath="/" Visible="false" />
+    <None Include="../../LICENSE.txt" Pack="true" PackagePath="/" Visible="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="DotNet.ReproducibleBuilds" PrivateAssets="all" />
+    <PackageReference Include="MinVer" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Agash.Webhook.Abstractions/Agash.Webhook.Abstractions.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,12 @@
+<Project>
+  <!-- Here because the target framework is known only after the project body. The .NET 11 runtime suspends and
+       resumes async methods itself, without the compiler's state machines. -->
+  <PropertyGroup Condition="$(TargetFramework.StartsWith('net11'))">
+    <Features>$(Features);runtime-async=on</Features>
+  </PropertyGroup>
+  <!-- What the compiler and the JSON source generator write differs between the frameworks: .NET 11 needs no async
+       state machines, and each generator names its own version. Neither is part of the API. -->
+  <ItemGroup>
+    <ApiCompatExcludeAttributesFile Include="$(MSBuildThisFileDirectory)PackageValidation.ExcludedAttributes.txt" />
+  </ItemGroup>
+</Project>

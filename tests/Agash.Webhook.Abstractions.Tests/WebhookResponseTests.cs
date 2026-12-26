@@ -19,7 +19,7 @@ public sealed class WebhookResponseTests
         var response = WebhookResponse.Empty(204);
 
         Assert.AreEqual(204, response.StatusCode);
-        Assert.IsNull(response.Body);
+        Assert.IsTrue(response.Body.IsEmpty);
         Assert.IsNull(response.ContentType);
     }
 
@@ -29,8 +29,7 @@ public sealed class WebhookResponseTests
         var response = WebhookResponse.PlainText(200, "hello wörld");
 
         Assert.AreEqual(200, response.StatusCode);
-        Assert.IsNotNull(response.Body);
-        Assert.AreEqual("hello wörld", Encoding.UTF8.GetString(response.Body));
+        Assert.AreEqual("hello wörld", Encoding.UTF8.GetString(response.Body.Span));
     }
 
     [TestMethod]
@@ -44,6 +43,11 @@ public sealed class WebhookResponseTests
     }
 
     [TestMethod]
-    public void PlainText_WhenContentIsNull_Throws() =>
-        Assert.Throws<ArgumentNullException>(() => WebhookResponse.PlainText(200, null!));
+    public void PlainText_WhenContentIsNull_Throws()
+    {
+        // ! A caller without nullable checks can pass null.
+        const string Content = null!;
+
+        Assert.Throws<ArgumentNullException>(() => WebhookResponse.PlainText(200, Content));
+    }
 }

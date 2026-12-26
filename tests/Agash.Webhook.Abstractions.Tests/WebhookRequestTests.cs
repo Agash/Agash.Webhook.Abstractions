@@ -3,21 +3,6 @@ namespace Agash.Webhook.Abstractions.Tests;
 [TestClass]
 public sealed class WebhookRequestTests
 {
-    private static WebhookRequest Build(
-        string? contentType = null,
-        Dictionary<string, string[]>? headers = null
-    ) =>
-        new()
-        {
-            Method = "POST",
-            Path = "/webhooks/test",
-            ContentType = contentType,
-            Body = [1, 2, 3],
-            Headers = headers is null
-                ? new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
-                : new Dictionary<string, string[]>(headers, StringComparer.OrdinalIgnoreCase),
-        };
-
     [TestMethod]
     public void Headers_WhenNotSupplied_DefaultToEmpty()
     {
@@ -25,7 +10,7 @@ public sealed class WebhookRequestTests
         {
             Method = "POST",
             Path = "/webhooks/test",
-            Body = [],
+            Body = default,
         };
 
         Assert.IsEmpty(request.Headers);
@@ -62,25 +47,51 @@ public sealed class WebhookRequestTests
     }
 
     [TestMethod]
+    public void Headers_SetFromCaseSensitiveMap_AreFoundInAnyCase()
+    {
+        // HTTP/2 sends header names in lower case.
+        WebhookRequest request = Build(
+            headers: new() { ["x-signature"] = ["one"], ["X-Signature"] = ["two"] }
+        );
+
+        Assert.AreEqual("one", request.GetFirstHeaderValue("X-SIGNATURE"));
+        Assert.HasCount(2, request.Headers["X-Signature"]);
+    }
+
+    [TestMethod]
     [DataRow(null)]
     [DataRow("")]
-    public void GetFirstHeaderValue_WhenNameIsNullOrEmpty_Throws(string? name) =>
-        Assert.Throws<ArgumentException>(() => Build().GetFirstHeaderValue(name!));
+    public void GetFirstHeaderValue_WhenNameIsNullOrEmpty_Throws(string? name)
+    {
+        // ! A caller without nullable checks can pass null.
+        _ = Assert.Throws<ArgumentException>(() => Build().GetFirstHeaderValue(name!));
+    }
 
     [TestMethod]
-    [DataRow("application/json", "application/json")]
-    [DataRow("APPLICATION/JSON", "application/json")]
-    [DataRow("application/json; charset=utf-8", "application/json")]
-    public void HasContentType_WhenPrefixMatches_ReturnsTrue(
-        string contentType,
-        string mediaType
-    ) => Assert.IsTrue(Build(contentType).HasContentType(mediaType));
+    [DataRow("application/json")]
+    [DataRow("APPLICATION/JSON")]
+    [DataRow("application/json; charset=utf-8")]
+    [DataRow("application/json ;charset=utf-8")]
+    public void HasContentType_SameMediaType_ReturnsTrue(string contentType) =>
+        Assert.IsTrue(Build(contentType).HasContentType("application/json"));
 
     [TestMethod]
-    public void HasContentType_WhenContentTypeDiffers_ReturnsFalse() =>
-        Assert.IsFalse(Build("text/plain").HasContentType("application/json"));
+    [DataRow(null)]
+    [DataRow("text/plain")]
+    [DataRow("application/json-patch+json")]
+    public void HasContentType_OtherMediaType_ReturnsFalse(string? contentType) =>
+        Assert.IsFalse(Build(contentType).HasContentType("application/json"));
 
-    [TestMethod]
-    public void HasContentType_WhenContentTypeIsNull_ReturnsFalse() =>
-        Assert.IsFalse(Build().HasContentType("application/json"));
+    private static WebhookRequest Build(
+        string? contentType = null,
+        Dictionary<string, string[]>? headers = null
+    ) =>
+        new()
+        {
+            Method = "POST",
+            Path = "/webhooks/test",
+            ContentType = contentType,
+            Body = new byte[] { 1, 2, 3 },
+            Headers = headers ?? [],
+        };
 }

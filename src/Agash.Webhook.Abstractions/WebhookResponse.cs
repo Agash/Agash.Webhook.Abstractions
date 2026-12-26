@@ -1,82 +1,48 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.Frozen;
+using System.Text;
 
 namespace Agash.Webhook.Abstractions;
 
-/// <summary>
-/// Represents a transport-neutral HTTP response produced by webhook handlers.
-/// </summary>
-/// <remarks>
-/// This model is designed to be translated back into the host transport by an adapter,
-/// such as ASP.NET Core or a custom listener.
-/// </remarks>
+/// <summary>The response to a webhook request, independent of the web framework that sends it.</summary>
 public sealed class WebhookResponse
 {
-    private static readonly IReadOnlyDictionary<string, string[]> _emptyHeaders =
-        new ReadOnlyDictionary<string, string[]>(
-            new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
-        );
-
-    /// <summary>
-    /// Gets the HTTP status code to return.
-    /// </summary>
-    /// <value>
-    /// The HTTP status code for the response. The default value is <c>200</c>.
-    /// </value>
+    /// <summary>Gets the HTTP status code; 200 unless set.</summary>
     public int StatusCode { get; init; } = 200;
 
-    /// <summary>
-    /// Gets the content type of the response body, if present.
-    /// </summary>
-    /// <value>
-    /// A media type such as <c>application/json</c> or <c>text/plain</c>, or
-    /// <see langword="null"/> when the response has no body content type.
-    /// </value>
+    /// <summary>Gets the body's content type, or <see langword="null"/> when there is no body.</summary>
     public string? ContentType { get; init; }
 
-    /// <summary>
-    /// Gets the response headers.
-    /// </summary>
-    /// <value>
-    /// A case-insensitive mapping of header names to zero or more string values.
-    /// </value>
-    public IReadOnlyDictionary<string, string[]> Headers { get; init; } = _emptyHeaders;
-
-    /// <summary>
-    /// Gets the raw response body bytes, if any.
-    /// </summary>
-    /// <value>
-    /// The response body bytes, or <see langword="null"/> when the response has no body.
-    /// </value>
-    public byte[]? Body { get; init; }
-
-    /// <summary>
-    /// Creates an empty response with the specified status code.
-    /// </summary>
-    /// <param name="statusCode">The HTTP status code to return.</param>
-    /// <returns>A new <see cref="WebhookResponse"/> instance.</returns>
-    public static WebhookResponse Empty(int statusCode) =>
-        new()
+    /// <summary>Gets the headers to add. The headers it is set from are copied, and names are found in any case.</summary>
+    public IReadOnlyDictionary<string, string[]> Headers
+    {
+        get;
+        init
         {
-            StatusCode = statusCode,
-            Body = null,
-            ContentType = null,
-        };
+            ArgumentNullException.ThrowIfNull(value);
+            field = WebhookHeaders.Of(value);
+        }
+    } = FrozenDictionary<string, string[]>.Empty;
 
-    /// <summary>
-    /// Creates a UTF-8 plain text response with the specified status code.
-    /// </summary>
-    /// <param name="statusCode">The HTTP status code to return.</param>
-    /// <param name="content">The textual response body content.</param>
-    /// <returns>A new <see cref="WebhookResponse"/> instance.</returns>
+    /// <summary>Gets the body; empty for none.</summary>
+    public ReadOnlyMemory<byte> Body { get; init; }
+
+    /// <summary>Creates a response without a body.</summary>
+    /// <param name="statusCode">The HTTP status code.</param>
+    /// <returns>The response.</returns>
+    public static WebhookResponse Empty(int statusCode) => new() { StatusCode = statusCode };
+
+    /// <summary>Creates a plain text response, for example to answer a provider's verification challenge.</summary>
+    /// <param name="statusCode">The HTTP status code.</param>
+    /// <param name="content">The text, sent as UTF-8.</param>
+    /// <returns>The response.</returns>
     public static WebhookResponse PlainText(int statusCode, string content)
     {
         ArgumentNullException.ThrowIfNull(content);
-
-        return new WebhookResponse
+        return new()
         {
             StatusCode = statusCode,
             ContentType = "text/plain; charset=utf-8",
-            Body = System.Text.Encoding.UTF8.GetBytes(content),
+            Body = Encoding.UTF8.GetBytes(content),
         };
     }
 }

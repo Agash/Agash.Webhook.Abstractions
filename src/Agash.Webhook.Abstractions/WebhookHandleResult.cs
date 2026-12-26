@@ -1,55 +1,65 @@
-﻿namespace Agash.Webhook.Abstractions;
+using System.Net;
 
-/// <summary>
-/// Represents the outcome of processing a webhook request.
-/// </summary>
-/// <typeparam name="TEvent">
-/// The normalized event type produced by the webhook handler when processing succeeds.
-/// </typeparam>
-/// <remarks>
-/// The response is always present because webhook hosts still need to return an HTTP response
-/// even when authentication fails, payloads are malformed, or the event type is unknown.
-/// </remarks>
-public sealed class WebhookHandleResult<TEvent>
+namespace Agash.Webhook.Abstractions;
+
+/// <summary>Creates the results a webhook handler returns.</summary>
+public static class WebhookHandleResult
 {
-    /// <summary>
-    /// Gets the HTTP response that should be returned to the webhook caller.
-    /// </summary>
-    public required WebhookResponse Response { get; init; }
+    /// <summary>A genuine delivery with its event, answered with 200.</summary>
+    /// <typeparam name="TEvent">The provider's event type.</typeparam>
+    /// <param name="webhookEvent">The event.</param>
+    /// <param name="isKnownEvent">Whether the library knows the event's type.</param>
+    /// <returns>The result.</returns>
+    public static WebhookHandleResult<TEvent> Accepted<TEvent>(
+        TEvent webhookEvent,
+        bool isKnownEvent = true
+    )
+        where TEvent : class
+    {
+        ArgumentNullException.ThrowIfNull(webhookEvent);
+        return new()
+        {
+            Response = WebhookResponse.Empty((int)HttpStatusCode.OK),
+            IsAuthenticated = true,
+            IsKnownEvent = isKnownEvent,
+            Event = webhookEvent,
+        };
+    }
 
-    /// <summary>
-    /// Gets a value indicating whether the inbound webhook passed its authentication check.
-    /// </summary>
-    /// <value>
-    /// <see langword="true"/> when the provider-specific authentication or verification step
-    /// succeeded; otherwise <see langword="false"/>.
-    /// </value>
-    public bool IsAuthenticated { get; init; }
+    /// <summary>A genuine delivery without an event the library can hand on.</summary>
+    /// <typeparam name="TEvent">The provider's event type.</typeparam>
+    /// <param name="reason">Why there is no event.</param>
+    /// <param name="isKnownEvent">Whether the library knows the event's type.</param>
+    /// <param name="statusCode">
+    /// The status to answer with. 200 tells the sender not to deliver it again; 400 says the content was wrong.
+    /// </param>
+    /// <returns>The result.</returns>
+    public static WebhookHandleResult<TEvent> Unread<TEvent>(
+        string reason,
+        bool isKnownEvent = false,
+        int statusCode = (int)HttpStatusCode.BadRequest
+    )
+        where TEvent : class
+    {
+        ArgumentException.ThrowIfNullOrEmpty(reason);
+        return new()
+        {
+            Response = WebhookResponse.Empty(statusCode),
+            IsAuthenticated = true,
+            IsKnownEvent = isKnownEvent,
+            FailureReason = reason,
+        };
+    }
 
-    /// <summary>
-    /// Gets a value indicating whether the inbound webhook matched a known event type.
-    /// </summary>
-    /// <value>
-    /// <see langword="true"/> when the provider-specific event type is known and intentionally
-    /// mapped; otherwise <see langword="false"/>.
-    /// </value>
-    public bool IsKnownEvent { get; init; }
-
-    /// <summary>
-    /// Gets the normalized event produced by the handler, if any.
-    /// </summary>
-    /// <value>
-    /// A normalized event instance when processing produced an event; otherwise
-    /// <see langword="null"/>.
-    /// </value>
-    public TEvent? Event { get; init; }
-
-    /// <summary>
-    /// Gets an optional machine-readable or human-readable failure reason.
-    /// </summary>
-    /// <value>
-    /// A failure description when processing did not succeed fully; otherwise
-    /// <see langword="null"/>.
-    /// </value>
-    public string? FailureReason { get; init; }
+    /// <summary>A request that did not prove to be a delivery of the provider.</summary>
+    /// <typeparam name="TEvent">The provider's event type.</typeparam>
+    /// <param name="statusCode">The status to answer with, such as 401 for a wrong signature.</param>
+    /// <param name="reason">Why it was refused.</param>
+    /// <returns>The result.</returns>
+    public static WebhookHandleResult<TEvent> Rejected<TEvent>(int statusCode, string reason)
+        where TEvent : class
+    {
+        ArgumentException.ThrowIfNullOrEmpty(reason);
+        return new() { Response = WebhookResponse.Empty(statusCode), FailureReason = reason };
+    }
 }

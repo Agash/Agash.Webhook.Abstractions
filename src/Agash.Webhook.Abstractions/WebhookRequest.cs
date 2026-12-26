@@ -1,105 +1,64 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.Frozen;
 
 namespace Agash.Webhook.Abstractions;
 
 /// <summary>
-/// Represents an inbound webhook request using transport-neutral data.
+/// An inbound webhook request, independent of the web framework that received it: an ASP.NET Core endpoint, an
+/// <c>HttpListener</c> or a test creates one.
 /// </summary>
-/// <remarks>
-/// This model intentionally avoids any dependency on ASP.NET Core, Kestrel, or other
-/// hosting frameworks. It can be created from <c>HttpContext</c>, <c>HttpListenerContext</c>,
-/// test fixtures, or any custom transport adapter.
-/// </remarks>
 public sealed class WebhookRequest
 {
-    private static readonly IReadOnlyDictionary<string, string[]> _emptyHeaders =
-        new ReadOnlyDictionary<string, string[]>(
-            new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
-        );
-
-    /// <summary>
-    /// Gets the HTTP method used by the inbound request.
-    /// </summary>
-    /// <value>
-    /// A non-empty HTTP method such as <c>POST</c> or <c>GET</c>.
-    /// </value>
+    /// <summary>Gets the HTTP method, such as <c>POST</c>.</summary>
     public required string Method { get; init; }
 
-    /// <summary>
-    /// Gets the request path.
-    /// </summary>
-    /// <value>
-    /// The absolute request path, for example <c>/webhooks/kofi/instance-id/events</c>.
-    /// </value>
+    /// <summary>Gets the request path, such as <c>/webhooks/kofi</c>.</summary>
     public required string Path { get; init; }
 
-    /// <summary>
-    /// Gets the raw query string, if present.
-    /// </summary>
-    /// <value>
-    /// The raw query string including or excluding the leading question mark depending on the
-    /// producing transport adapter. Consumers should not assume a particular format beyond
-    /// the value being the original raw query representation.
-    /// </value>
+    /// <summary>Gets the query string as it arrived, or <see langword="null"/> when there is none.</summary>
     public string? QueryString { get; init; }
 
-    /// <summary>
-    /// Gets the request content type, if known.
-    /// </summary>
-    /// <value>
-    /// The request content type such as <c>application/json</c> or
-    /// <c>application/x-www-form-urlencoded</c>, or <see langword="null"/> if unknown.
-    /// </value>
+    /// <summary>Gets the content type with its parameters, or <see langword="null"/> when there is none.</summary>
     public string? ContentType { get; init; }
 
     /// <summary>
-    /// Gets the request headers.
+    /// Gets the headers with all their values. The headers it is set from are copied, and names are found in any
+    /// case.
     /// </summary>
-    /// <value>
-    /// A case-insensitive mapping of header names to zero or more string values.
-    /// </value>
-    public IReadOnlyDictionary<string, string[]> Headers { get; init; } = _emptyHeaders;
+    public IReadOnlyDictionary<string, string[]> Headers
+    {
+        get;
+        init
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            field = WebhookHeaders.Of(value);
+        }
+    } = FrozenDictionary<string, string[]>.Empty;
 
-    /// <summary>
-    /// Gets the raw request body bytes.
-    /// </summary>
-    /// <value>
-    /// The raw request body payload. This value is never <see langword="null"/>.
-    /// </value>
-    public required byte[] Body { get; init; }
+    /// <summary>Gets the body as it arrived, the bytes a signature covers.</summary>
+    public required ReadOnlyMemory<byte> Body { get; init; }
 
-    /// <summary>
-    /// Gets the first header value for the specified header name, if present.
-    /// </summary>
-    /// <param name="name">The header name to look up.</param>
-    /// <returns>
-    /// The first header value when the header exists and contains at least one value;
-    /// otherwise <see langword="null"/>.
-    /// </returns>
+    /// <summary>Finds a header's first value.</summary>
+    /// <param name="name">The header's name, in any case.</param>
+    /// <returns>The value, or <see langword="null"/> when the header is missing.</returns>
     public string? GetFirstHeaderValue(string name)
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
-
-        return Headers.TryGetValue(name, out string[]? values) && values.Length > 0
-            ? values[0]
+        return Headers.TryGetValue(name, out string[]? values) && values is [string first, ..]
+            ? first
             : null;
     }
 
-    /// <summary>
-    /// Determines whether the request content type matches the specified media type.
-    /// </summary>
-    /// <param name="mediaType">
-    /// The media type to compare against, for example <c>application/json</c>.
-    /// </param>
-    /// <returns>
-    /// <see langword="true"/> when the request content type starts with the specified media type
-    /// using an ordinal, case-insensitive comparison; otherwise <see langword="false"/>.
-    /// </returns>
+    /// <summary>Compares the content type's media type, without parameters such as <c>charset</c>.</summary>
+    /// <param name="mediaType">The media type to compare with, such as <c>application/json</c>.</param>
+    /// <returns><see langword="true"/> when the request has this media type.</returns>
     public bool HasContentType(string mediaType)
     {
         ArgumentException.ThrowIfNullOrEmpty(mediaType);
 
-        return ContentType is not null
-            && ContentType.StartsWith(mediaType, StringComparison.OrdinalIgnoreCase);
+        // RFC 9110, section 8.3.1: the parameters follow a semicolon, with optional white space before it.
+        ReadOnlySpan<char> contentType = ContentType;
+        int parameters = contentType.IndexOf(';');
+        ReadOnlySpan<char> own = parameters < 0 ? contentType : contentType[..parameters];
+        return own.Trim().Equals(mediaType, StringComparison.OrdinalIgnoreCase);
     }
 }
