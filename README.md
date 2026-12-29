@@ -16,7 +16,6 @@ than POST, another content type), so the handler starts at the signature:
 
 ```csharp
 using System.Security.Cryptography;
-using System.Text.Json;
 using Agash.Webhook.Abstractions;
 
 public sealed class ShopWebhookHandler : WebhookHandler<ShopEvent, ShopWebhookOptions>
@@ -30,7 +29,7 @@ public sealed class ShopWebhookHandler : WebhookHandler<ShopEvent, ShopWebhookOp
             return Task.FromResult(WebhookHandleResult.Rejected<ShopEvent>(401, "The signature is wrong."));
         }
 
-        ShopEvent? shopEvent = JsonSerializer.Deserialize(request.Body.Span, ShopJson.Default.ShopEvent);
+        ShopEvent? shopEvent = WebhookJson.Deserialize(request.Body.Span, ShopJson.Default.ShopEvent);
         return Task.FromResult(
             shopEvent is null
                 ? WebhookHandleResult.Unread<ShopEvent>("The body is empty.")
@@ -41,6 +40,8 @@ public sealed class ShopWebhookHandler : WebhookHandler<ShopEvent, ShopWebhookOp
 
 - `Accepted` holds an event, `Unread` is a genuine delivery without one, `Rejected` did not prove to be genuine.
 - `FailureReason` is for your log. It is never sent to the caller.
+- `WebhookJson` reads the body and refuses a key that appears twice, whatever the options of your types say. `Parse`
+  is for event types you do not know.
 - `WebhookSignature` checks HMACs in Base64 or hexadecimal and plain tokens, always in constant time.
 - Header names are found in any case.
 
