@@ -42,6 +42,8 @@ public sealed class ShopWebhookHandler : WebhookHandler<ShopEvent, ShopWebhookOp
 - `FailureReason` is for your log. It is never sent to the caller.
 - `WebhookJson` reads the body and refuses a key that appears twice, whatever the options of your types say. `Parse`
   is for event types you do not know.
+- `LenientEnumConverter<TEnum>` reads enum names in any style. A name the service added later becomes the value 0,
+  so declare that one as `Unknown`.
 - `WebhookSignature` checks HMACs in Base64 or hexadecimal and plain tokens, always in constant time.
 - Header names are found in any case.
 
